@@ -3,12 +3,13 @@ suppressPackageStartupMessages({
   library(ggplot2)
   library(patchwork)
   library(ggdist)
-  library(ggforce)
 })
 
 source(file.path("scripts", "figures", "sci_pub_plot_primitives.R"))
 
 proj_dir <- "."
+plot_dir <- file.path(proj_dir, "plot_data")
+res_dir  <- file.path(proj_dir, "results")
 out_dir  <- file.path(proj_dir, "Figure")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
@@ -18,11 +19,13 @@ fmt_p <- function(p) {
   sprintf("%.4f", p)
 }
 
-st_all  <- read.delim(file.path(proj_dir, "plot_data/gate3_5/pxd020349_patient_and_replicate_scores.tsv"), stringsAsFactors = FALSE)
-st_inf  <- read.delim(file.path(proj_dir, "results/gate3_5/pxd020349_support_inference.tsv"), stringsAsFactors = FALSE)
-st_pair <- read.delim(file.path(proj_dir, "results/gate3_5/pxd020349_paired_auc.tsv"), stringsAsFactors = FALSE)
-st_op   <- read.delim(file.path(proj_dir, "results/gate3_5/pxd020349_operating_points.tsv"), stringsAsFactors = FALSE)
-psc_inf <- read.delim(file.path(proj_dir, "results/gate3_5/pxd063290_primary_inference.tsv"), stringsAsFactors = FALSE)
+st_all  <- read.delim(file.path(plot_dir, "gate3_5/pxd020349_patient_and_replicate_scores.tsv"), stringsAsFactors = FALSE)
+st_inf  <- read.delim(file.path(res_dir, "gate3_5/pxd020349_support_inference.tsv"), stringsAsFactors = FALSE)
+st_pair <- read.delim(file.path(res_dir, "gate3_5/pxd020349_paired_auc.tsv"), stringsAsFactors = FALSE)
+st_op   <- read.delim(file.path(res_dir, "gate3_5/pxd020349_operating_points.tsv"), stringsAsFactors = FALSE)
+psc_inf <- read.delim(file.path(res_dir, "gate3_5/pxd063290_primary_inference.tsv"), stringsAsFactors = FALSE)
+
+s10_aud <- read.delim(file.path(res_dir, "gate3_5/transportability_and_raw_detection_audit.tsv"), stringsAsFactors = FALSE, check.names = FALSE)
 
 st_pat <- st_all[st_all$record_type == "patient", , drop = FALSE]
 st_pat$GroupClean <- factor(
@@ -115,27 +118,28 @@ st_pat$HullGroup <- factor(
 )
 r_dl_ep <- st_pair[st_pair$scope == "patient_normalized_primary", ]
 stat_c <- c(
-  sprintf("3-Protein AUC = %.2f (P = %s)", r_st_trio$auc[1], fmt_p(r_st_trio$p[1])),
+  sprintf("3-Protein AUC = %.2f (P = %s, q = %.3f)", r_st_trio$auc[1], fmt_p(r_st_trio$p[1]), r_st_trio$q_family[1]),
   sprintf("vs EPCAM Delta AUC = +%.2f (P = %.3f)", r_dl_ep$estimate[1], r_dl_ep$p[1])
 )
 
-pC_raw <- ggplot(st_pat, aes(x = Neutrophil_Triad, y = Score_Trio, colour = HullGroup, fill = HullGroup)) +
-  ggforce::geom_mark_hull(concavity = 5, expand = grid::unit(2.0, "mm"), radius = grid::unit(2.0, "mm"), alpha = 0.15, linewidth = 0.55, show.legend = FALSE) +
-  geom_point(size = 2.65, alpha = 0.92) +
+pC_raw <- ggplot(st_pat, aes(x = Neutrophil_Triad, y = Score_Trio, colour = HullGroup, shape = HullGroup)) +
+  geom_hline(yintercept = 0, linetype = "dotted", colour = "#CBD5E1", linewidth = 0.5) +
+  geom_vline(xintercept = 0, linetype = "dotted", colour = "#CBD5E1", linewidth = 0.5) +
+  geom_point(size = 3.0, alpha = 0.92) +
   annotate(
     "label",
-    x = max(st_pat$Neutrophil_Triad, na.rm = TRUE) + 0.05,
-    y = min(st_pat$Score_Trio, na.rm = TRUE) - 0.05,
+    x = max(st_pat$Neutrophil_Triad, na.rm = TRUE) + 0.08,
+    y = min(st_pat$Score_Trio, na.rm = TRUE) - 0.08,
     hjust = 1, vjust = 0,
     label = paste(stat_c, collapse = "\n"),
-    size = 2.38, fontface = "bold",
+    size = 2.32, fontface = "bold",
     fill = scales::alpha("#FFFFFF", 0.92), colour = "#0F172A", linewidth = 0.22
   ) +
   scale_colour_manual(values = c("CBD Stone (n = 10)" = "#0F766E", "CCA (n = 10)" = "#C2410C"), name = NULL) +
-  scale_fill_manual(values = c("CBD Stone (n = 10)" = "#0F766E", "CCA (n = 10)" = "#C2410C"), name = NULL) +
+  scale_shape_manual(values = c("CBD Stone (n = 10)" = 16, "CCA (n = 10)" = 17), name = NULL) +
   coord_cartesian(
     xlim = range(st_pat$Neutrophil_Triad, na.rm = TRUE) + c(-0.18, 0.18),
-    ylim = range(st_pat$Score_Trio, na.rm = TRUE) + c(-0.32, 0.32)
+    ylim = range(st_pat$Score_Trio, na.rm = TRUE) + c(-0.34, 0.34)
   ) +
   labs(x = "Neutrophil Granule Cargo Mean (S100A8 / S100A9 / MPO)", y = "3-Protein Epithelial sEV Score") +
   theme_sci_pub(legend_pos = "none") +
@@ -144,7 +148,7 @@ pC_raw <- ggplot(st_pat, aes(x = Neutrophil_Triad, y = Score_Trio, colour = Hull
 pC <- style_sci_panel(
   pC_raw, "C",
   "Joint Epithelial Panel vs Neutrophil Cargo Distribution",
-  subtitle_text = "Descriptive Convex Hulls (n = 10 Independent Participants / Group)"
+  subtitle_text = "Unbounded Participant Scatter (n = 10 Independent Participants / Group)"
 )
 
 # ------------------------------------------------------------------------------
@@ -175,12 +179,18 @@ roc_st <- rbind(
 )
 roc_st$model <- factor(roc_st$model, levels = c(lbl_trio, lbl_pr, lbl_ep))
 
-op90_trio <- st_op[st_op$feature == "Score_Trio" & abs(st_op$nominal_specificity - 0.90) < 1e-6, ]
-op90_ep   <- st_op[st_op$feature == "Score_EPCAM" & abs(st_op$nominal_specificity - 0.90) < 1e-6, ]
+op_st_p  <- s10_aud[s10_aud$`Feature or Contrast` == "Panel Sensitivity at 90% Target Specificity", ]
+op_st_e  <- s10_aud[s10_aud$`Feature or Contrast` == "EPCAM Sensitivity at 90% Target Specificity", ]
+op_st_sp <- s10_aud[s10_aud$`Feature or Contrast` == "Empirical Specificity at 90% Target (Panel & EPCAM)", ]
 inset_d <- paste(
   c(
     sprintf("Panel 95%% CI: %.2f-%.2f (q = %.3f)", r_st_trio$delong_lo[1], r_st_trio$delong_hi[1], r_st_trio$q_family[1]),
-    sprintf("At %.0f%% Spec: Panel Sens %.0f%% vs EPCAM %.0f%%", op90_trio$specificity[1]*100, op90_trio$sensitivity[1]*100, op90_ep$sensitivity[1]*100)
+    sprintf(
+      "At %.0f%% Spec (%.0f-%.0f%%): Panel %.0f%% (%.0f-%.0f%%) vs EPCAM %.0f%% (%.0f-%.0f%%)",
+      as.numeric(op_st_sp$`Primary Estimate`[1])*100, as.numeric(op_st_sp$`95% CI Low`[1])*100, as.numeric(op_st_sp$`95% CI High`[1])*100,
+      as.numeric(op_st_p$`Primary Estimate`[1])*100, as.numeric(op_st_p$`95% CI Low`[1])*100, as.numeric(op_st_p$`95% CI High`[1])*100,
+      as.numeric(op_st_e$`Primary Estimate`[1])*100, as.numeric(op_st_e$`95% CI Low`[1])*100, as.numeric(op_st_e$`95% CI High`[1])*100
+    )
   ),
   collapse = "\n"
 )
@@ -200,7 +210,7 @@ pD_raw <- ggplot(roc_st, aes(x = fpr, y = tpr, colour = model)) +
 pD <- style_sci_panel(pD_raw, "D", "Empirical Participant-Level ROC Curves in Stone Bile sEVs", subtitle_text = "10 CCA vs 10 Benign CBD Stone Participants")
 
 # ------------------------------------------------------------------------------
-# Panel E (Bottom-Right): Cross-Cohort Benign Control Comparison Dot-Heatmap
+# Panel E (Bottom-Right): Unscaled Within-Cohort AUC Matrix With Exact 95% CIs
 # ------------------------------------------------------------------------------
 feats_e <- c("Score_Trio", "GPRC5A", "PROM1", "TACSTD2", "EPCAM", "Myeloid")
 disp_e  <- c("Score_Trio" = "3-Protein Panel", "GPRC5A" = "GPRC5A", "PROM1" = "PROM1",
@@ -213,29 +223,56 @@ for (f in feats_e) {
   ce_rows[[length(ce_rows) + 1]] <- data.frame(
     marker = disp_e[[f]],
     cohort = "CBD Stone Bile sEV\n(PXD020349, N = 20)",
-    effect = (rs$auc[1] - 0.5) * 4.0,
+    auc    = rs$auc[1],
+    lbl    = sprintf("%.2f\n[%.2f-%.2f]", rs$auc[1], rs$delong_lo[1], rs$delong_hi[1]),
     p_val  = rs$p[1],
-    is_nd  = FALSE,
     stringsAsFactors = FALSE
   )
   ce_rows[[length(ce_rows) + 1]] <- data.frame(
     marker = disp_e[[f]],
     cohort = "Concurrent PSC Bile sEV\n(PXD063290, N = 73)",
-    effect = (rp$auc[1] - 0.5) * 4.0,
+    auc    = rp$auc[1],
+    lbl    = sprintf("%.2f\n[%.2f-%.2f]", rp$auc[1], rp$delong_lo[1], rp$delong_hi[1]),
     p_val  = rp$p[1],
-    is_nd  = FALSE,
     stringsAsFactors = FALSE
   )
 }
 ce_df <- do.call(rbind, ce_rows)
 ce_df$marker <- factor(ce_df$marker, levels = rev(unname(disp_e)))
 ce_df$cohort <- factor(ce_df$cohort, levels = unique(ce_df$cohort))
+ce_df$txt_col <- ifelse(abs(ce_df$auc - 0.5) > 0.24, "#FFFFFF", "#0F172A")
 
-pE <- sci_effect_dot_heatmap(
-  ce_df, row_col = "marker", col_col = "cohort", effect_col = "effect", p_col = "p_val", nd_col = "is_nd",
-  effect_lim = 1.2, effect_name = "Scaled (AUC - 0.5)",
-  subtitle = "Nominal Stone Signal (* P < 0.05) vs Null PSC Contrast",
-  tag = "E", title = "Within-Cohort Discrimination Across Two Benign Control Sets"
+pE_raw <- ggplot(ce_df, aes(x = cohort, y = marker, fill = auc)) +
+  geom_tile(colour = "white", linewidth = 0.9) +
+  geom_text(aes(label = lbl, colour = txt_col), size = 2.65, fontface = "bold", lineheight = 0.92) +
+  scale_colour_identity() +
+  scale_fill_gradient2(
+    low = "#2166AC", mid = "#F8FAFC", high = "#B2182B",
+    midpoint = 0.50, limits = c(0.25, 0.85), name = "Unscaled\nAUC"
+  ) +
+  labs(x = NULL, y = NULL) +
+  theme_sci_pub(legend_pos = "right") +
+  theme(
+    axis.text.x = element_text(face = "bold", size = 7.7, colour = "#0F172A"),
+    axis.text.y = element_text(face = "bold", size = 8.0, colour = "#0F172A"),
+    panel.grid = element_blank(),
+    legend.key.height = grid::unit(14, "pt"),
+    legend.key.width = grid::unit(8, "pt"),
+    legend.title = element_text(size = 7.4, face = "bold"),
+    legend.text = element_text(size = 7.1)
+  )
+
+cc_trio <- s10_aud[s10_aud$`Feature or Contrast` == "Three-Protein EV Panel (Stone minus PSC)", ]
+pE <- style_sci_panel(
+  pE_raw, "E",
+  "Unscaled Within-Cohort AUC Across Two Public Bile Sets",
+  subtitle_text = sprintf(
+    "Cross-Cohort Panel Delta AUC = %+.2f (95%% CI %+.2f to %+.2f, P = %.3f)",
+    as.numeric(cc_trio$`Primary Estimate`[1]),
+    as.numeric(cc_trio$`95% CI Low`[1]),
+    as.numeric(cc_trio$`95% CI High`[1]),
+    as.numeric(cc_trio$`P Value`[1])
+  )
 )
 
 fig3 <- assemble_sci_bento(list(pA, pB, pC, pD, pE), preset = "bento_5_hero_tl")
@@ -248,5 +285,4 @@ save_sci_figure(
   tiff_dpi  = 600, png_dpi = 300,
   pdf_backend = "native_helvetica"
 )
-cat("[OK] Rendered 600-dpi LZW TIFF + native Helvetica PDF + 300-dpi PNG for Figure_3
-")
+cat("[OK] Rendered 600-dpi LZW TIFF + native Helvetica PDF + 300-dpi PNG for Figure_3\n")

@@ -8,6 +8,8 @@ suppressPackageStartupMessages({
 source(file.path("scripts", "figures", "sci_pub_plot_primitives.R"))
 
 proj_dir <- "."
+plot_dir <- file.path(proj_dir, "plot_data")
+res_dir  <- file.path(proj_dir, "results")
 out_dir  <- file.path(proj_dir, "Figure")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
@@ -17,13 +19,13 @@ fmt_p <- function(p) {
   sprintf("%.3f", p)
 }
 
-psc_pat  <- read.delim(file.path(proj_dir, "plot_data/gate3_5/pxd063290_patient_level_scores.tsv"), stringsAsFactors = FALSE)
-psc_crv  <- read.delim(file.path(proj_dir, "plot_data/gate3_5/pxd063290_roc_calibration_dca_curves.tsv"), stringsAsFactors = FALSE)
-psc_prim <- read.delim(file.path(proj_dir, "results/gate3_5/pxd063290_primary_inference.tsv"), stringsAsFactors = FALSE)
-psc_typeb <- read.delim(file.path(proj_dir, "results/gate3_5/pxd063290_type_b_inference.tsv"), stringsAsFactors = FALSE)
-psc_pair <- read.delim(file.path(proj_dir, "results/gate3_5/pxd063290_paired_auc.tsv"), stringsAsFactors = FALSE)
-psc_cal  <- read.delim(file.path(proj_dir, "results/gate3_5/pxd063290_calibration.tsv"), stringsAsFactors = FALSE)
-psc_w050 <- read.delim(file.path(proj_dir, "results/gate3_5/pxd063290_w050_missingness_audit.tsv"), stringsAsFactors = FALSE)
+psc_pat   <- read.delim(file.path(plot_dir, "gate3_5/pxd063290_patient_level_scores.tsv"), stringsAsFactors = FALSE)
+psc_crv   <- read.delim(file.path(plot_dir, "gate3_5/pxd063290_roc_calibration_dca_curves.tsv"), stringsAsFactors = FALSE)
+psc_prim  <- read.delim(file.path(res_dir, "gate3_5/pxd063290_primary_inference.tsv"), stringsAsFactors = FALSE)
+psc_typeb <- read.delim(file.path(res_dir, "gate3_5/pxd063290_type_b_inference.tsv"), stringsAsFactors = FALSE)
+psc_pair  <- read.delim(file.path(res_dir, "gate3_5/pxd063290_paired_auc.tsv"), stringsAsFactors = FALSE)
+psc_cal   <- read.delim(file.path(res_dir, "gate3_5/pxd063290_calibration.tsv"), stringsAsFactors = FALSE)
+psc_w050  <- read.delim(file.path(res_dir, "gate3_5/pxd063290_w050_missingness_audit.tsv"), stringsAsFactors = FALSE)
 
 # ------------------------------------------------------------------------------
 # Panel A (Top-Left): Participant-Level Score Distribution Across PSC Strata & AIH
@@ -44,7 +46,7 @@ sub_a$GroupLabel <- factor(
 r_trio <- psc_prim[psc_prim$feature == "Score_Trio", ]
 r_aih  <- psc_typeb[grepl("AIH", psc_typeb$scope, ignore.case = TRUE) & psc_typeb$feature == "Score_Trio", ]
 note_a <- sprintf(
-  "PSC-CCA vs PSC: AUC = %.3f (P = %s) | AIH vs PSC: AUC = %.3f (P = %s)",
+  "PSC-CCA vs PSC: AUC = %.3f (P = %s) | AIH vs PSC: AUC = %.3f (P = %s)\n(Unique-group plot; Table S4 PSC-to-CCA n = 9 includes 1 cross-group ID)",
   r_trio$auc[1], fmt_p(r_trio$p[1]), r_aih$auc[1], fmt_p(r_aih$p[1])
 )
 
@@ -174,7 +176,6 @@ oof_long <- rbind(
 )
 oof_long$Model <- factor(oof_long$Model, levels = c(lbl_trio_d, lbl_ep_d))
 
-# Equal-count tertiles (~24 participants/tertile) for stable non-jagged summary points
 mk_tertiles <- function(df_m) {
   brks <- unique(quantile(df_m$pred, probs = c(0, 1/3, 2/3, 1), na.rm = TRUE))
   grp <- cut(df_m$pred, breaks = brks, include.lowest = TRUE)
@@ -201,8 +202,8 @@ pD_raw <- ggplot(oof_long, aes(x = pred, y = obs, colour = Model)) +
 
 pD <- style_sci_panel(
   pD_raw, "D",
-  "Leave-One-Out Probability Calibration (Matched Axes)",
-  subtitle_text = sprintf("Null Prevalence Brier = %.3f (16/73 Events)", c_trio$brier_null[1])
+  "Exploratory Leave-One-Out Calibration (Matched Axes)",
+  subtitle_text = sprintf("Full-Cohort Null Brier = %.3f | LOO Intercept Null = 0.176", c_trio$brier_null[1])
 )
 
 # ------------------------------------------------------------------------------
@@ -233,8 +234,8 @@ pE <- sci_dca_panel(
   dca_df, thresh_col = "threshold_probability", nb_col = "net_benefit", model_col = "Model",
   xlab = "Threshold Probability (Observed Prevalence = 16/73)", ylab = "Cross-Validated Net Benefit",
   palette = "npg",
-  subtitle = sprintf("Observed Prevalence 16/73 (Max Isolated Gain = +%.3f)", max_nb_gain),
-  tag = "E", title = "Internal Cross-Validated Decision Curve Analysis"
+  subtitle = sprintf("Max Incremental Gain vs Best Alt. = +%.3f (2/112 Thresholds > 0)", max_nb_gain),
+  tag = "E", title = "Exploratory Internal Decision Curve Analysis"
 )
 
 fig2 <- assemble_sci_bento(list(pA, pB, pC, pD, pE), preset = "clinical_2_over_3")
@@ -247,5 +248,4 @@ save_sci_figure(
   tiff_dpi  = 600, png_dpi = 300,
   pdf_backend = "native_helvetica"
 )
-cat("[OK] Rendered 600-dpi LZW TIFF + native Helvetica PDF + 300-dpi PNG for Figure_2
-")
+cat("[OK] Rendered 600-dpi LZW TIFF + native Helvetica PDF + 300-dpi PNG for Figure_2\n")
